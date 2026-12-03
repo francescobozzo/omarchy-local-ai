@@ -9,22 +9,37 @@ input = ["text", "image"]
 gpu = "amd-strix-halo"
 measured = "measurements/inkling-2-mini-gufo-strix-halo.toml"
 
-# Unsloth's UD-Q4_K_XL target (which preserves the checkpoint's native NVFP4 experts),
-# its Q8_0 DSpark drafter and BF16 vision projector, at the revision Gufo 0.37 pins.
+# Unsloth's UD-Q4_K_XL target (which preserves the checkpoint's native NVFP4 experts)
+# and BF16 vision projector, at the revision Gufo 0.39 pins.
 [[artifacts]]
 repo = "unsloth/Inkling-2-Mini-GGUF"
 revision = "8078d149286eec7193795413b9e0643da6d11fa1"
 license = "apache-2.0"
-files = ["Inkling-2-Mini-UD-Q4_K_XL.gguf", "dspark-Inkling-2-Mini-Q8_0.gguf", "mmproj-BF16.gguf"]
+files = ["Inkling-2-Mini-UD-Q4_K_XL.gguf", "mmproj-BF16.gguf"]
 model = "Inkling-2-Mini-UD-Q4_K_XL.gguf"
 
-# Full 256K window with demand-mapped K/V (8 global attention layers, 32 KiB/token) and a 4 GiB RAM
-# prompt cache. Measured 31.4 GiB at load (6 s) and ~34 GiB peak during a ~38K-token bench, leaving
-# headroom for the full 256K window (~38-40 GiB peak) on a 64 GB Strix Halo machine.
+[[artifacts]]
+repo = "gufo-org/Inkling-2-Mini-DFlash2-GGUF"
+revision = "96e03104870e60b3ac1220ed24150bba9c4eb5a6"
+license = "apache-2.0"
+files = ["Inkling-2-Mini-DFlash2-Q4_K_M.gguf"]
+draft = "Inkling-2-Mini-DFlash2-Q4_K_M.gguf"
+
+# Two 256K sessions with Gufo's automatic prompt cache. A concurrent long-context
+# stress run on 128 GB-class Strix Halo measured 69.1 GiB RAM and 55.9 GiB GPU above idle.
 [[variant]]
 ctx = 262144
-peak_ram_gib = 40
-peak_gpu_gib = 38
+peak_ram_gib = 72
+peak_gpu_gib = 58
+
+# Two 256K sessions with an 8 GiB prompt-cache cap for smaller systems.
+# With 59.3 GiB available at startup, the 9 GiB cap test peaked at 46.2 GiB RAM
+# and 39.6 GiB GPU above baseline. The estimates allow headroom above that run.
+[[variant]]
+ctx = 262144
+peak_ram_gib = 50
+peak_gpu_gib = 44
+args = ["--cache-ram-bytes", "8589934592"]
 
 # The checkpoint's generation defaults: temperature 1.0, no top-p or top-k cut.
 [sampling]
@@ -32,7 +47,6 @@ temperature = 1.0
 top_p = 1.0
 top_k = 0
 
-# DSpark takes its drafter through --dspark-model and images their projector through --mmproj;
-# the paths are where the recipe's files are mounted.
+# The runtime maps the draft artifact to --dflash-model.
 [server]
-args = ["--speculative", "dspark", "--dspark-model", "/models/dspark-Inkling-2-Mini-Q8_0.gguf", "--mmproj", "/models/mmproj-BF16.gguf", "--cache-ram-bytes", "4294967296"]
+args = ["--speculative", "dflash2", "--mmproj", "/models/mmproj-BF16.gguf", "--sessions", "2"]
